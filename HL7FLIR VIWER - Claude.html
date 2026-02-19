@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FHIR Viewer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg-0: #080a0e;
+    --bg-1: #0d1017;
+    --bg-2: #121620;
+    --bg-3: #181d29;
+    --bg-4: #1e2433;
+    --border: #222840;
+    --border-hi: #2d3555;
+    --text-0: #e8ecf4;
+    --text-1: #9ba3b8;
+    --text-2: #5c6480;
+    --accent: #4ecdc4;
+    --accent-dim: #2a7a76;
+    --accent-bg: rgba(78,205,196,0.07);
+    --accent-bg-hi: rgba(78,205,196,0.12);
+    --red: #e05c6a;
+    --amber: #e8a44a;
+    --green: #52c96d;
+    --blue: #5b9cf6;
+    --purple: #a68df5;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', system-ui, sans-serif;
+    --r-sm: 6px;
+    --r-md: 10px;
+    --r-lg: 14px;
+    --shadow: 0 2px 16px rgba(0,0,0,0.5);
+  }
+
+  /* ── Light mode overrides ── */
+  html.light {
+    --bg-0: #ffffff;
+    --bg-1: #f7f7f7;
+    --bg-2: #efefef;
+    --bg-3: #e8e8e8;
+    --bg-4: #e0e0e0;
+    --border: #d8d8d8;
+    --border-hi: #b8b8b8;
+    --text-0: #000000;
+    --text-1: #444444;
+    --text-2: #888888;
+    --accent: #000000;
+    --accent-dim: #555555;
+    --accent-bg: rgba(0,0,0,0.05);
+    --accent-bg-hi: rgba(0,0,0,0.09);
+    --red: #cc2233;
+    --amber: #996600;
+    --green: #226622;
+    --shadow: 0 2px 16px rgba(0,0,0,0.08);
+  }
+
+  /* In light mode all type badges collapse to monochrome */
+  html.light .type-Patient,
+  html.light .type-Condition,
+  html.light .type-Observation,
+  html.light .type-Medication,
+  html.light .type-MedicationStatement,
+  html.light .type-MedicationRequest,
+  html.light .type-AllergyIntolerance,
+  html.light .type-Procedure,
+  html.light .type-FamilyMemberHistory,
+  html.light .type-CarePlan,
+  html.light .type-default {
+    color: #000000;
+    border-color: #aaaaaa;
+    background: rgba(0,0,0,0.04);
+  }
+
+  html.light .file-item.active .fname { color: #000000; }
+  html.light .detail-header .dh-summary { color: #000000; }
+  html.light #topbar .logo { color: #000000; }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-0);
+    color: var(--text-0);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* ── Layout ── */
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 20px;
+    height: 52px;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  #topbar .logo {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-family: var(--mono);
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--accent);
+    letter-spacing: -0.01em;
+  }
+
+  #topbar .logo svg { flex-shrink: 0; }
+
+  .divider-v { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 13px;
+    height: 30px;
+    border: 1px solid var(--border-hi);
+    border-radius: var(--r-sm);
+    background: var(--bg-3);
+    color: var(--text-1);
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+  .btn:hover { background: var(--bg-4); color: var(--text-0); border-color: var(--accent-dim); }
+  .btn:active { transform: scale(0.97); }
+  .btn.accent { border-color: var(--accent-dim); color: var(--accent); }
+  .btn.accent:hover { background: var(--accent-bg-hi); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
+
+  #main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Left Pane ── */
+  #left {
+    width: 280px;
+    flex-shrink: 0;
+    background: var(--bg-1);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #left-header {
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-2);
+    flex-shrink: 0;
+  }
+
+  #file-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+  }
+
+  #file-list::-webkit-scrollbar { width: 4px; }
+  #file-list::-webkit-scrollbar-track { background: transparent; }
+  #file-list::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 4px; }
+
+  .file-item {
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+    border: 1px solid transparent;
+    margin-bottom: 2px;
+    transition: all 0.12s;
+  }
+  .file-item:hover { background: var(--bg-3); border-color: var(--border); }
+  .file-item.active {
+    background: var(--accent-bg);
+    border-color: var(--accent-dim);
+  }
+
+  .file-item .fname {
+    font-weight: 600;
+    font-size: 12.5px;
+    color: var(--text-0);
+    word-break: break-all;
+    line-height: 1.3;
+  }
+  .file-item.active .fname { color: var(--accent); }
+
+  .file-item .fpatient {
+    color: var(--text-1);
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .file-item .fsummary {
+    color: var(--text-2);
+    font-size: 10.5px;
+    font-family: var(--mono);
+    margin-top: 4px;
+    line-height: 1.4;
+    word-break: break-all;
+  }
+
+  #empty-list {
+    padding: 32px 16px;
+    color: var(--text-2);
+    font-size: 12px;
+    text-align: center;
+    line-height: 1.7;
+  }
+
+  /* ── Right Pane ── */
+  #right {
+    flex: 1;
+    overflow-y: auto;
+    background: var(--bg-0);
+    position: relative;
+  }
+
+  #right::-webkit-scrollbar { width: 5px; }
+  #right::-webkit-scrollbar-track { background: transparent; }
+  #right::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 4px; }
+
+  /* ── Drop Zone ── */
+  #dropzone {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    border: 2px dashed var(--border-hi);
+    margin: 24px;
+    border-radius: var(--r-lg);
+    background: var(--bg-1);
+    transition: all 0.2s;
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  #dropzone.has-files {
+    display: none;
+  }
+
+  #dropzone.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-bg);
+  }
+
+  #dropzone .dz-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    background: var(--bg-3);
+    border: 1px solid var(--border-hi);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+  }
+
+  #dropzone h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-0);
+    letter-spacing: -0.02em;
+  }
+
+  #dropzone p {
+    font-size: 13px;
+    color: var(--text-2);
+    text-align: center;
+    max-width: 340px;
+    line-height: 1.6;
+  }
+
+  /* ── Detail View ── */
+  #detail {
+    display: none;
+    padding: 24px;
+    animation: fadein 0.18s ease;
+  }
+
+  @keyframes fadein {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  #detail.visible { display: block; }
+
+  .detail-header {
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .detail-header .dh-filename {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text-0);
+    letter-spacing: -0.02em;
+    word-break: break-all;
+  }
+
+  .detail-header .dh-summary {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--accent);
+    margin-top: 5px;
+  }
+
+  .detail-header .dh-patient {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 5px 10px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    font-size: 12px;
+    color: var(--text-1);
+  }
+
+  .detail-header .dh-patient span { color: var(--text-0); font-weight: 500; }
+
+  /* ── Resource Cards ── */
+  .resource-grid {
+    display: grid;
+    gap: 10px;
+  }
+
+  .res-card {
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .res-card:hover { border-color: var(--border-hi); }
+
+  .res-card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .res-type-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 100px;
+    border: 1px solid;
+    white-space: nowrap;
+  }
+
+  .res-id {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-2);
+    word-break: break-all;
+  }
+
+  .res-card-body {
+    padding: 12px 14px;
+    display: grid;
+    gap: 7px;
+  }
+
+  .res-field {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 8px;
+    align-items: baseline;
+  }
+
+  .res-field-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-2);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .res-field-value {
+    font-size: 12.5px;
+    color: var(--text-0);
+    word-break: break-word;
+    line-height: 1.5;
+  }
+
+  .res-field-value.mono {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-1);
+  }
+
+  /* resource type color palette */
+  .type-Patient      { color: #6db8f5; border-color: #264a72; background: rgba(93,170,230,0.08); }
+  .type-Condition    { color: #e07b6a; border-color: #6a2a20; background: rgba(220,100,85,0.08); }
+  .type-Observation  { color: #52c96d; border-color: #1a5c2a; background: rgba(72,190,100,0.08); }
+  .type-Medication, .type-MedicationStatement, .type-MedicationRequest {
+    color: #a68df5; border-color: #3d2a72; background: rgba(150,120,240,0.08);
+  }
+  .type-AllergyIntolerance { color: #e8a44a; border-color: #6a4010; background: rgba(220,155,60,0.08); }
+  .type-Procedure    { color: #4ecdc4; border-color: #1a5a57; background: rgba(60,200,192,0.08); }
+  .type-FamilyMemberHistory { color: #f5c26b; border-color: #6a4c10; background: rgba(235,185,80,0.08); }
+  .type-CarePlan     { color: #c0e0c0; border-color: #2a5030; background: rgba(150,210,150,0.08); }
+  .type-default      { color: var(--text-1); border-color: var(--border-hi); background: var(--bg-3); }
+
+  /* ── Raw JSON ── */
+  .raw-json-wrap {
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    overflow: hidden;
+  }
+
+  .raw-json-wrap details summary {
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--bg-2);
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    transition: color 0.15s;
+  }
+  .raw-json-wrap details summary::-webkit-details-marker { display: none; }
+  .raw-json-wrap details summary:hover { color: var(--text-1); }
+  .raw-json-wrap details[open] summary { border-bottom: 1px solid var(--border); }
+
+  .raw-json-wrap details summary::before {
+    content: '▶';
+    font-size: 9px;
+    transition: transform 0.15s;
+    display: inline-block;
+  }
+  .raw-json-wrap details[open] summary::before { transform: rotate(90deg); }
+
+  .raw-json-wrap pre {
+    margin: 0;
+    padding: 14px;
+    background: var(--bg-1);
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.65;
+    color: var(--text-1);
+    overflow-x: auto;
+    max-height: 500px;
+    overflow-y: auto;
+    white-space: pre;
+  }
+
+  .raw-json-wrap pre::-webkit-scrollbar { width: 4px; height: 4px; }
+  .raw-json-wrap pre::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 4px; }
+
+  /* ── Status Bar ── */
+  #statusbar {
+    height: 28px;
+    background: var(--bg-1);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 18px;
+    flex-shrink: 0;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-2);
+  }
+
+  .sb-stat { display: flex; align-items: center; gap: 5px; }
+  .sb-stat .val { color: var(--text-1); }
+  .sb-stat .val.green { color: var(--green); }
+  .sb-stat .val.red { color: var(--red); }
+  .sb-stat .val.amber { color: var(--amber); }
+  .sb-stat .sep { color: var(--border-hi); }
+  .sb-mode { margin-left: auto; }
+
+  /* ── Hint text ── */
+  .folder-hint {
+    font-size: 11px;
+    color: var(--text-2);
+    font-style: italic;
+  }
+
+  /* drag-over global overlay */
+  body.dragging #right #dropzone {
+    border-color: var(--accent) !important;
+    background: var(--accent-bg) !important;
+  }
+
+  body.dragging #right {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
+  }
+
+  .badge-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 100px;
+    background: var(--bg-4);
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--text-2);
+    margin-left: auto;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Top bar -->
+  <div id="topbar">
+    <div class="logo">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <rect x="2" y="2" width="18" height="18" rx="5" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M7 11h8M11 7v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      FHIR Viewer
+    </div>
+
+    <div class="divider-v"></div>
+
+    <!-- Hidden file input -->
+    <input type="file" id="file-input" multiple accept=".json,application/json" style="display:none">
+
+    <button class="btn accent" id="btn-choose">
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+        <path d="M2 10.5V12h10v-1.5M7 2v8M4 5l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Choose files
+    </button>
+
+    <button class="btn" id="btn-folder" disabled title="">
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+        <path d="M1 4a1 1 0 011-1h3l1.5 1.5H12a1 1 0 011 1V11a1 1 0 01-1 1H2a1 1 0 01-1-1V4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+      </svg>
+      Open folder
+    </button>
+
+    <span id="folder-hint" class="folder-hint"></span>
+
+    <div style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+      <button class="btn" id="btn-theme" title="Toggle light/dark mode">
+        <svg id="icon-dark" width="13" height="13" viewBox="0 0 14 14" fill="none" style="display:none">
+          <path d="M7 1v1M7 12v1M1 7H2M12 7h1M3.05 3.05l.7.7M10.25 10.25l.7.7M3.05 10.95l.7-.7M10.25 3.75l.7-.7M7 4a3 3 0 100 6 3 3 0 000-6z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        <svg id="icon-light" width="13" height="13" viewBox="0 0 14 14" fill="none">
+          <path d="M7.5 2a5.5 5.5 0 01-5 7.9A5.5 5.5 0 107.5 2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+        </svg>
+        <span id="theme-label">Light</span>
+      </button>
+      <button class="btn" id="btn-clear" style="display:none">
+        <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
+          <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        Clear all
+      </button>
+    </div>
+  </div>
+
+  <!-- Main area -->
+  <div id="main">
+
+    <!-- Left pane -->
+    <div id="left">
+      <div id="left-header">
+        Files
+        <span class="badge-count" id="file-count-badge">0</span>
+      </div>
+      <div id="file-list">
+        <div id="empty-list">No files loaded yet.<br>Drop JSON files here or use the buttons above.</div>
+      </div>
+    </div>
+
+    <!-- Right pane -->
+    <div id="right">
+      <!-- Drop zone (shown when no files) -->
+      <div id="dropzone" id="dropzone">
+        <div class="dz-icon">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+            <path d="M13 4v13M8 9l5-5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4 18v2a2 2 0 002 2h14a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h2>Drop FHIR JSON here</h2>
+        <p>Drop one or more <code>.json</code> files to load them.<br>Accepts single resources, Bundles, or arrays.</p>
+      </div>
+
+      <!-- Detail view -->
+      <div id="detail"></div>
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <div id="statusbar">
+    <div class="sb-stat">
+      <span>loaded</span>
+      <span class="val green" id="sb-loaded">0</span>
+    </div>
+    <div class="sb-stat">
+      <span class="sep">·</span>
+      <span>skipped</span>
+      <span class="val amber" id="sb-skipped">0</span>
+    </div>
+    <div class="sb-stat">
+      <span class="sep">·</span>
+      <span>errors</span>
+      <span class="val red" id="sb-errors">0</span>
+    </div>
+    <div class="sb-stat sb-mode">
+      <span id="sb-mode-text"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════
+   State
+══════════════════════════════════════════════ */
+const state = {
+  files: [],        // { name, json, resources, summary, patientName }
+  activeIndex: -1,
+  skipped: 0,
+  errors: 0,
+};
+
+/* ══════════════════════════════════════════════
+   DOM refs
+══════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const fileInput     = $('file-input');
+const btnChoose     = $('btn-choose');
+const btnFolder     = $('btn-folder');
+const btnClear      = $('btn-clear');
+const folderHint    = $('folder-hint');
+const fileListEl    = $('file-list');
+const emptyList     = $('empty-list');
+const dropzone      = $('dropzone');
+const detail        = $('detail');
+const rightPane     = $('right');
+const sbLoaded      = $('sb-loaded');
+const sbSkipped     = $('sb-skipped');
+const sbErrors      = $('sb-errors');
+const sbModeText    = $('sb-mode-text');
+const fileCountBadge= $('file-count-badge');
+
+/* ══════════════════════════════════════════════
+   Environment detection
+══════════════════════════════════════════════ */
+const isSecure = window.isSecureContext;
+const hasFolderPicker = typeof window.showDirectoryPicker === 'function';
+const supportsFolderPicker = isSecure && hasFolderPicker;
+
+if (supportsFolderPicker) {
+  btnFolder.disabled = false;
+  sbModeText.textContent = 'Mode: secure (folder picker enabled)';
+} else {
+  btnFolder.disabled = true;
+  const proto = location.protocol;
+  if (!isSecure) {
+    folderHint.textContent = 'Folder picking requires https/localhost; use drag-drop or Choose files.';
+    sbModeText.textContent = `Mode: ${proto === 'file:' ? 'file://' : proto} (drag-drop enabled)`;
+  } else {
+    sbModeText.textContent = 'Mode: secure — folder picker unavailable in this browser';
+  }
+}
+
+/* ══════════════════════════════════════════════
+   FHIR parsing utilities
+══════════════════════════════════════════════ */
+function extractResources(json) {
+  // Array of resources
+  if (Array.isArray(json)) {
+    return json.filter(r => r && typeof r === 'object' && r.resourceType);
+  }
+  // FHIR Bundle
+  if (json && json.resourceType === 'Bundle' && Array.isArray(json.entry)) {
+    return json.entry
+      .map(e => e && e.resource)
+      .filter(r => r && r.resourceType);
+  }
+  // Single resource
+  if (json && json.resourceType) {
+    return [json];
+  }
+  return [];
+}
+
+function summarize(resources) {
+  const counts = {};
+  for (const r of resources) {
+    counts[r.resourceType] = (counts[r.resourceType] || 0) + 1;
+  }
+  const parts = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([t, n]) => `${t}×${n}`);
+  return parts.join(' • ') || 'No resources';
+}
+
+function extractPatientName(resources) {
+  const patient = resources.find(r => r.resourceType === 'Patient');
+  if (!patient || !patient.name || !patient.name[0]) return null;
+  const n = patient.name[0];
+  if (n.text) return n.text;
+  const parts = [];
+  if (n.given) parts.push(...n.given);
+  if (n.family) parts.push(n.family);
+  return parts.join(' ') || null;
+}
+
+function safeText(val) {
+  if (val === undefined || val === null) return null;
+  if (typeof val === 'boolean') return val ? 'true' : 'false';
+  if (typeof val === 'object') return JSON.stringify(val);
+  return String(val);
+}
+
+function getCodeText(codeObj) {
+  if (!codeObj) return null;
+  if (codeObj.text) return codeObj.text;
+  if (Array.isArray(codeObj.coding) && codeObj.coding[0]) {
+    const c = codeObj.coding[0];
+    return c.display || c.code || null;
+  }
+  return null;
+}
+
+function getValueX(r, prefix) {
+  // Try common suffixes
+  const suffixes = ['Quantity','String','Boolean','Integer','DateTime','Period','Range','Ratio','SampledData','Time','Attachment','CodeableConcept'];
+  for (const s of suffixes) {
+    const k = prefix + s;
+    if (r[k] !== undefined) {
+      const v = r[k];
+      if (s === 'Quantity') return `${v.value !== undefined ? v.value : ''} ${v.unit || v.code || ''}`.trim();
+      if (s === 'CodeableConcept') return getCodeText(v);
+      if (s === 'Period') return `${v.start || ''} → ${v.end || ''}`;
+      return safeText(v);
+    }
+  }
+  return null;
+}
+
+function getOnsetX(r) {
+  return getValueX(r, 'onset') || r.onsetDateTime || r.onsetString || null;
+}
+function getPerformedX(r) {
+  return getValueX(r, 'performed') || r.performedDateTime || r.performedString || r.performedPeriod
+    ? (r.performedDateTime || r.performedString || (r.performedPeriod ? `${r.performedPeriod.start||''} → ${r.performedPeriod.end||''}` : null))
+    : null;
+}
+function getEffectiveX(r) {
+  return r.effectiveDateTime || r.effectiveInstant || r.effectivePeriod
+    ? (r.effectiveDateTime || r.effectiveInstant || (r.effectivePeriod ? `${r.effectivePeriod.start||''} → ${r.effectivePeriod.end||''}` : null))
+    : null;
+}
+
+function getNotes(r) {
+  if (!Array.isArray(r.note)) return null;
+  return r.note.map(n => n.text || '').filter(Boolean).join('; ') || null;
+}
+
+function getPatientRef(r) {
+  return r.subject && r.subject.reference ? r.subject.reference : null;
+}
+
+function telecomToText(telecom) {
+  if (!Array.isArray(telecom)) return null;
+  return telecom.map(t => `${t.system || ''}: ${t.value || ''}`).join(', ') || null;
+}
+
+/* ══════════════════════════════════════════════
+   Rendering: resource cards
+══════════════════════════════════════════════ */
+function typeClass(rt) {
+  const known = ['Patient','Condition','Observation','MedicationStatement','MedicationRequest','Medication','AllergyIntolerance','Procedure','FamilyMemberHistory','CarePlan'];
+  const base = known.find(t => rt && rt.startsWith(t));
+  return base ? `type-${base}` : 'type-default';
+}
+
+function field(label, value, mono = false) {
+  if (value === null || value === undefined || value === '') return '';
+  const cls = mono ? ' mono' : '';
+  return `<div class="res-field">
+    <div class="res-field-label">${esc(label)}</div>
+    <div class="res-field-value${cls}">${esc(String(value))}</div>
+  </div>`;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderResourceFields(r) {
+  const rt = r.resourceType;
+  let fields = '';
+
+  if (rt === 'Patient') {
+    const n = r.name && r.name[0];
+    const name = n ? (n.text || [...(n.given||[]), n.family||''].join(' ').trim()) : null;
+    fields += field('Name', name);
+    fields += field('Gender', r.gender);
+    fields += field('Birth date', r.birthDate);
+    fields += field('Telecom', telecomToText(r.telecom));
+  } else if (rt === 'Condition') {
+    fields += field('Code', getCodeText(r.code));
+    fields += field('Onset', getOnsetX(r));
+    fields += field('Subject', getPatientRef(r), true);
+  } else if (rt === 'Observation') {
+    fields += field('Code', getCodeText(r.code));
+    fields += field('Value', getValueX(r, 'value'));
+    fields += field('Effective', getEffectiveX(r));
+    fields += field('Subject', getPatientRef(r), true);
+  } else if (rt === 'MedicationStatement') {
+    fields += field('Medication', getCodeText(r.medicationCodeableConcept));
+    fields += field('Status', r.status);
+    if (Array.isArray(r.dosage)) {
+      const d = r.dosage.map(d => d.text || d.route && getCodeText(d.route) || '').filter(Boolean).join('; ');
+      fields += field('Dosage', d || null);
+    }
+  } else if (rt === 'AllergyIntolerance') {
+    fields += field('Clinical status', r.clinicalStatus ? getCodeText(r.clinicalStatus) : null);
+    fields += field('Code', r.code ? getCodeText(r.code) : null);
+    fields += field('Notes', getNotes(r));
+  } else if (rt === 'Procedure') {
+    fields += field('Code', getCodeText(r.code));
+    fields += field('Performed', getPerformedX(r));
+    fields += field('Notes', getNotes(r));
+  } else if (rt === 'FamilyMemberHistory') {
+    fields += field('Relationship', r.relationship ? getCodeText(r.relationship) : null);
+    if (Array.isArray(r.condition)) {
+      const conds = r.condition.map(c => getCodeText(c.code)).filter(Boolean).join(', ');
+      fields += field('Conditions', conds || null);
+    }
+  } else if (rt === 'CarePlan') {
+    fields += field('Title', r.title);
+    fields += field('Intent', r.intent);
+    fields += field('Status', r.status);
+    fields += field('Notes', getNotes(r));
+  } else {
+    // Generic fallback
+    fields += field('Status', r.status);
+    fields += field('Code', r.code ? getCodeText(r.code) : null);
+    fields += field('Subject', getPatientRef(r), true);
+    fields += field('Notes', getNotes(r));
+  }
+
+  return fields || '<div class="res-field"><div class="res-field-label">—</div><div class="res-field-value" style="color:var(--text-2)">No recognized fields</div></div>';
+}
+
+function renderCard(r) {
+  const tc = typeClass(r.resourceType);
+  const idStr = r.id ? `<span class="res-id">id: ${esc(r.id)}</span>` : '';
+  return `<div class="res-card">
+    <div class="res-card-header">
+      <span class="res-type-badge ${tc}">${esc(r.resourceType || 'Unknown')}</span>
+      ${idStr}
+    </div>
+    <div class="res-card-body">
+      ${renderResourceFields(r)}
+    </div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════
+   Rendering: detail pane
+══════════════════════════════════════════════ */
+function renderDetail(idx) {
+  const f = state.files[idx];
+  if (!f) { detail.classList.remove('visible'); return; }
+
+  const patientLine = f.patientName
+    ? `<div class="dh-patient"><svg width="12" height="12" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="5" r="3" stroke="currentColor" stroke-width="1.3"/><path d="M2 12c0-2.8 2.2-5 5-5s5 2.2 5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Patient: <span>${esc(f.patientName)}</span></div>`
+    : `<div class="dh-patient"><svg width="12" height="12" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="5" r="3" stroke="currentColor" stroke-width="1.3"/><path d="M2 12c0-2.8 2.2-5 5-5s5 2.2 5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Patient: <span style="color:var(--text-2)">—</span></div>`;
+
+  const cards = f.resources.map(renderCard).join('');
+  const rawJson = esc(JSON.stringify(f.json, null, 2));
+
+  detail.innerHTML = `
+    <div class="detail-header">
+      <div class="dh-filename">${esc(f.name)}</div>
+      <div class="dh-summary">${esc(f.summary)}</div>
+      ${patientLine}
+    </div>
+    <div class="resource-grid">${cards || '<p style="color:var(--text-2);font-size:13px;padding:12px 0;">No FHIR resources found in this file.</p>'}</div>
+    <div class="raw-json-wrap" style="margin-top:20px;">
+      <details>
+        <summary>Raw JSON</summary>
+        <pre>${rawJson}</pre>
+      </details>
+    </div>
+  `;
+  detail.classList.add('visible');
+}
+
+/* ══════════════════════════════════════════════
+   Rendering: file list
+══════════════════════════════════════════════ */
+function renderFileList() {
+  const sorted = [...state.files].map((f, i) => ({ f, i })).sort((a, b) => a.f.name.localeCompare(b.f.name));
+
+  if (state.files.length === 0) {
+    fileListEl.innerHTML = '<div id="empty-list" style="padding:32px 16px;color:var(--text-2);font-size:12px;text-align:center;line-height:1.7;">No files loaded yet.<br>Drop JSON files or use the buttons above.</div>';
+    dropzone.classList.remove('has-files');
+    detail.classList.remove('visible');
+    btnClear.style.display = 'none';
+    fileCountBadge.textContent = '0';
+    return;
+  }
+
+  dropzone.classList.add('has-files');
+  btnClear.style.display = '';
+  fileCountBadge.textContent = state.files.length;
+
+  fileListEl.innerHTML = sorted.map(({ f, i }) => `
+    <div class="file-item${i === state.activeIndex ? ' active' : ''}" data-idx="${i}">
+      <div class="fname">${esc(f.name)}</div>
+      ${f.patientName ? `<div class="fpatient">${esc(f.patientName)}</div>` : ''}
+      <div class="fsummary">${esc(f.summary)}</div>
+    </div>
+  `).join('');
+
+  fileListEl.querySelectorAll('.file-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = parseInt(el.dataset.idx, 10);
+      state.activeIndex = idx;
+      renderFileList();
+      renderDetail(idx);
+    });
+  });
+}
+
+function updateStatus() {
+  sbLoaded.textContent  = state.files.length;
+  sbSkipped.textContent = state.skipped;
+  sbErrors.textContent  = state.errors;
+}
+
+/* ══════════════════════════════════════════════
+   File ingestion
+══════════════════════════════════════════════ */
+function processFileData(name, text) {
+  // Skip non-JSON quickly
+  const trimmed = text.trimStart();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+    state.skipped++;
+    return;
+  }
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    state.errors++;
+    return;
+  }
+  const resources = extractResources(json);
+  const summary = summarize(resources);
+  const patientName = extractPatientName(resources);
+  // Avoid exact duplicate filenames (last wins strategy)
+  const existing = state.files.findIndex(f => f.name === name);
+  const entry = { name, json, resources, summary, patientName };
+  if (existing >= 0) {
+    state.files[existing] = entry;
+  } else {
+    state.files.push(entry);
+  }
+}
+
+async function loadFiles(fileList) {
+  const promises = Array.from(fileList).map(file => {
+    if (!file.name.endsWith('.json') && file.type !== 'application/json') {
+      state.skipped++;
+      return Promise.resolve();
+    }
+    return file.text().then(text => {
+      processFileData(file.name, text);
+    }).catch(() => { state.errors++; });
+  });
+  await Promise.all(promises);
+  if (state.activeIndex < 0 && state.files.length > 0) {
+    state.activeIndex = 0;
+  }
+  renderFileList();
+  if (state.activeIndex >= 0) renderDetail(state.activeIndex);
+  updateStatus();
+}
+
+/* ══════════════════════════════════════════════
+   Event handlers
+══════════════════════════════════════════════ */
+// Choose files button
+btnChoose.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) loadFiles(fileInput.files);
+  fileInput.value = '';
+});
+
+// Open folder button
+if (supportsFolderPicker) {
+  btnFolder.addEventListener('click', async () => {
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+      const fileList = [];
+      for await (const [name, handle] of dirHandle.entries()) {
+        if (handle.kind === 'file' && name.endsWith('.json')) {
+          fileList.push(await handle.getFile());
+        }
+      }
+      if (fileList.length === 0) {
+        alert('No .json files found in the selected folder.');
+        return;
+      }
+      await loadFiles(fileList);
+    } catch (err) {
+      if (err.name !== 'AbortError') console.warn('Folder picker error:', err);
+    }
+  });
+}
+
+// Clear all
+btnClear.addEventListener('click', () => {
+  state.files = [];
+  state.activeIndex = -1;
+  state.skipped = 0;
+  state.errors = 0;
+  renderFileList();
+  updateStatus();
+});
+
+// Drag and drop — whole document
+document.addEventListener('dragenter', e => {
+  e.preventDefault();
+  document.body.classList.add('dragging');
+});
+document.addEventListener('dragleave', e => {
+  if (e.relatedTarget === null || !document.body.contains(e.relatedTarget)) {
+    document.body.classList.remove('dragging');
+  }
+});
+document.addEventListener('dragover', e => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+});
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  document.body.classList.remove('dragging');
+  const files = e.dataTransfer.files;
+  if (files && files.length > 0) loadFiles(files);
+});
+
+/* ══════════════════════════════════════════════
+   Theme toggle
+══════════════════════════════════════════════ */
+const btnTheme    = $('btn-theme');
+const iconDark    = $('icon-dark');
+const iconLight   = $('icon-light');
+const themeLabel  = $('theme-label');
+
+function applyTheme(mode) {
+  if (mode === 'light') {
+    document.documentElement.classList.add('light');
+    iconDark.style.display  = '';
+    iconLight.style.display = 'none';
+    themeLabel.textContent  = 'Dark';
+  } else {
+    document.documentElement.classList.remove('light');
+    iconDark.style.display  = 'none';
+    iconLight.style.display = '';
+    themeLabel.textContent  = 'Light';
+  }
+}
+
+// Restore saved preference
+try {
+  const saved = localStorage.getItem('fhir-viewer-theme');
+  if (saved) applyTheme(saved);
+} catch {}
+
+btnTheme.addEventListener('click', () => {
+  const isLight = document.documentElement.classList.contains('light');
+  const next = isLight ? 'dark' : 'light';
+  applyTheme(next);
+  try { localStorage.setItem('fhir-viewer-theme', next); } catch {}
+});
+
+/* ══════════════════════════════════════════════
+   Init
+══════════════════════════════════════════════ */
+renderFileList();
+updateStatus();
+</script>
+</body>
+</html>
